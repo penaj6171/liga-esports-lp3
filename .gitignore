@@ -1,0 +1,15 @@
+# Compilados
+out/
+target/
+bin/
+*.class
+
+# Base de datos y archivos generados al usar el programa
+*.db
+*.csv
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
