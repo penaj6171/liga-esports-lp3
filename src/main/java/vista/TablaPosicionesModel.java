@@ -2,6 +2,7 @@ package vista;
 
 import java.util.List;
 import javax.swing.table.AbstractTableModel;
+import modelo.Equipo;
 import modelo.Torneo.Posicion;
 
 public class TablaPosicionesModel extends AbstractTableModel {
@@ -11,6 +12,10 @@ public class TablaPosicionesModel extends AbstractTableModel {
     public void actualizar(List<Posicion> posiciones) {
         filas = posiciones;
         fireTableDataChanged();
+    }
+
+    public Equipo equipoEn(int fila) {
+        return filas.get(fila).equipo();
     }
 
     @Override

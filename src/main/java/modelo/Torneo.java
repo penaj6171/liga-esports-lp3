@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public class Torneo {
@@ -29,22 +30,42 @@ public class Torneo {
                 }
             }
         }
+
+        /** Todos contra todos: con n equipos hay n·(n-1)/2 cruces. */
+        public int crucesTotales() {
+            return equipos.size() * (equipos.size() - 1) / 2;
+        }
+
+        public boolean terminado() {
+            return equipos.size() >= 2 && partidas.size() == crucesTotales();
+        }
     }
 
     public record Posicion(Equipo equipo, int jugadas, int ganadas, int empatadas,
-                           int perdidas, int diferencia, int puntos) {}
+                           int perdidas, int aFavor, int enContra, int puntos) {
+        public int diferencia() {
+            return aFavor - enContra;
+        }
+    }
+
+    /** Datos para la pestaña de estadísticas; se calculan aquí porque son reglas del torneo. */
+    public record Resumen(int jugadas, int totales, int empates, int sorpresas, double promedio,
+                          Optional<Posicion> mejorAtaque, Optional<Posicion> mejorDefensa,
+                          Optional<Partida> mayorDiferencia) {}
 
     private static class Estadisticas {
         int ganadas;
         int empatadas;
         int perdidas;
-        int diferencia;
+        int aFavor;
+        int enContra;
 
-        void registrar(int aFavor, int enContra) {
-            diferencia += aFavor - enContra;
-            if (aFavor > enContra) {
+        void registrar(int marcadorPropio, int marcadorRival) {
+            aFavor += marcadorPropio;
+            enContra += marcadorRival;
+            if (marcadorPropio > marcadorRival) {
                 ganadas++;
-            } else if (aFavor == enContra) {
+            } else if (marcadorPropio == marcadorRival) {
                 empatadas++;
             } else {
                 perdidas++;
@@ -53,7 +74,7 @@ public class Torneo {
 
         Posicion posicion(Equipo equipo) {
             return new Posicion(equipo, ganadas + empatadas + perdidas, ganadas,
-                    empatadas, perdidas, diferencia, 3 * ganadas + empatadas);
+                    empatadas, perdidas, aFavor, enContra, 3 * ganadas + empatadas);
         }
     }
 
@@ -86,6 +107,28 @@ public class Torneo {
         restaurar(new Estado(equipos, estado.partidas()));
     }
 
+    /** Quita al equipo junto con sus partidas y devuelve esas partidas (para poder deshacer). */
+    public List<Partida> eliminarEquipo(Equipo equipo) {
+        var equipos = new ArrayList<>(estado.equipos());
+        if (!equipos.remove(equipo)) {
+            throw new TorneoException(equipo.nombre() + " ya no está en el torneo.");
+        }
+        List<Partida> suyas = estado.partidas().stream().filter(p -> p.juega(equipo)).toList();
+        var partidas = new ArrayList<>(estado.partidas());
+        partidas.removeAll(suyas);
+        restaurar(new Estado(equipos, partidas));
+        return suyas;
+    }
+
+    /** Devuelve un equipo eliminado a su posición, con las partidas que tenía. */
+    public void insertarEquipo(int posicion, Equipo equipo, List<Partida> suyas) {
+        var equipos = new ArrayList<>(estado.equipos());
+        equipos.add(Math.min(posicion, equipos.size()), equipo);
+        var partidas = new ArrayList<>(estado.partidas());
+        partidas.addAll(suyas);
+        restaurar(new Estado(equipos, partidas));
+    }
+
     public void agregarPartidas(List<Partida> nuevas) {
         var partidas = new ArrayList<>(estado.partidas());
         partidas.addAll(nuevas);
@@ -114,6 +157,24 @@ public class Torneo {
 
     public void removeListener(TorneoListener listener) {
         listeners.remove(listener);
+    }
+
+    /** El primero de la tabla, pero solo cuando ya se jugaron todos los cruces. */
+    public Optional<Posicion> getCampeon() {
+        return estado.terminado() ? Optional.of(getTabla().get(0)) : Optional.empty();
+    }
+
+    public Resumen getResumen() {
+        List<Partida> partidas = estado.partidas();
+        List<Posicion> conPartidas = getTabla().stream().filter(p -> p.jugadas() > 0).toList();
+        int marcadores = partidas.stream().mapToInt(p -> p.marcadorLocal() + p.marcadorVisitante()).sum();
+        return new Resumen(partidas.size(), estado.crucesTotales(),
+                (int) partidas.stream().filter(p -> p.marcadorLocal() == p.marcadorVisitante()).count(),
+                (int) partidas.stream().filter(Partida::fueSorpresa).count(),
+                partidas.isEmpty() ? 0 : (double) marcadores / partidas.size(),
+                conPartidas.stream().max(Comparator.comparingInt(Posicion::aFavor)),
+                conPartidas.stream().min(Comparator.comparingInt(Posicion::enContra)),
+                partidas.stream().max(Comparator.comparingInt(Partida::diferencia)));
     }
 
     public List<Posicion> getTabla() {
