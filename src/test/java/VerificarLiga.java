@@ -146,6 +146,7 @@ public class VerificarLiga {
         verificar(controller.estrategias().size() == 3, "Tres estrategias desde el controlador");
         Files.delete(directorio.resolve("torneo.db"));
         Files.delete(directorio);
-        System.out.println("OK: validación, Observer, posiciones, corrección, undo/redo, estrategias, SwingWorker y SQLite.");
+        System.out.println("OK: validación, Observer, posiciones, corrección, eliminar equipo, campeón, estadísticas, "
+                + "undo/redo, 3 estrategias, SwingWorker, SQLite y PersistenciaException.");
     }
 }
