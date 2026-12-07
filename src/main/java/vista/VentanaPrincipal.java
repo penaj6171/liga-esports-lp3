@@ -76,8 +76,8 @@ public class VentanaPrincipal extends JFrame {
         });
         actualizarAcciones();
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(810, 480));
-        setSize(900, 570);
+        setMinimumSize(new Dimension(960, 520));
+        setSize(1040, 620);
         setLocationRelativeTo(null);
     }
 
@@ -104,7 +104,13 @@ public class VentanaPrincipal extends JFrame {
         herramientas.add(etiqueta);
         herramientas.add(estrategias);
         herramientas.add(new JButton(simular));
-        cabecera.add(herramientas, BorderLayout.CENTER);
+        var historial = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        historial.add(new JButton(deshacer));
+        historial.add(new JButton(rehacer));
+        var barra = new JPanel(new BorderLayout());
+        barra.add(herramientas, BorderLayout.WEST);
+        barra.add(historial, BorderLayout.EAST);
+        cabecera.add(barra, BorderLayout.CENTER);
         contenido.add(cabecera, BorderLayout.NORTH);
 
         var pestanas = new JTabbedPane();
@@ -151,6 +157,10 @@ public class VentanaPrincipal extends JFrame {
         cargar.setEnabled(!ocupado);
         deshacer.setEnabled(!ocupado && controlador.puedeDeshacer());
         rehacer.setEnabled(!ocupado && controlador.puedeRehacer());
+        deshacer.putValue(Action.SHORT_DESCRIPTION, controlador.puedeDeshacer()
+                ? "Deshacer: " + controlador.proximoDeshacer() : "No hay nada que deshacer");
+        rehacer.putValue(Action.SHORT_DESCRIPTION, controlador.puedeRehacer()
+                ? "Rehacer: " + controlador.proximoRehacer() : "No hay nada que rehacer");
         estrategias.setEnabled(!ocupado);
         partidos.setOcupado(ocupado);
         if (!ocupado) {
