@@ -33,12 +33,15 @@ public class SimulacionWorker extends SwingWorker<List<Partida>, Void> {
 
         long pendientes = (long) equipos.size() * (equipos.size() - 1) / 2 - jugados.size();
         var simuladas = new ArrayList<Partida>();
+        var previas = new ArrayList<>(estado.partidas());
         for (int i = 0; i < equipos.size(); i++) {
             for (int j = i + 1; j < equipos.size(); j++) {
                 Equipo local = equipos.get(i);
                 Equipo visitante = equipos.get(j);
                 if (!jugados.contains(Set.of(local, visitante))) {
-                    simuladas.add(estrategia.simular(local, visitante));
+                    Partida partida = estrategia.simular(local, visitante, previas);
+                    simuladas.add(partida);
+                    previas.add(partida);
                     setProgress((int) (100L * simuladas.size() / pendientes));
                 }
             }

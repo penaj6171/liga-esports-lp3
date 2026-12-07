@@ -57,8 +57,23 @@ public class VerificarLiga {
             controller.rehacer();
             verificar(controller.tabla().get(0).puntos() == 1, "Rehacer corrección");
 
-            var aleatoria = new SimulacionAleatoria().simular(local, visitante);
+            // Eliminar equipo: se van sus partidas y deshacer lo devuelve a su lugar
+            var antesDeEliminar = controller.estado();
+            controller.eliminarEquipo(local);
+            verificar(controller.estado().equipos().size() == 2 && controller.estado().partidas().isEmpty(),
+                    "Eliminar equipo con sus partidas");
+            controller.deshacer();
+            verificar(controller.estado().equals(antesDeEliminar), "Deshacer eliminar equipo");
+            controller.rehacer();
+            controller.deshacer();
+
+            var aleatoria = new SimulacionAleatoria().simular(local, visitante, List.of());
             verificar(aleatoria.marcadorLocal() <= 3 && aleatoria.marcadorVisitante() <= 3, "Estrategia aleatoria");
+            var porRacha = new SimulacionPorRacha().simular(local, visitante, controller.estado().partidas());
+            verificar(porRacha.marcadorLocal() + porRacha.marcadorVisitante() == 3, "Estrategia por racha");
+            var ganada = controller.estado().partidas().get(0);
+            verificar(ganada.resultadoPara(ganada.local()) == -ganada.resultadoPara(ganada.visitante()),
+                    "Resultado para cada equipo");
             controller.prepararSimulacion(new SimulacionPorNivel(), worker -> {
                 try {
                     verificar(SwingUtilities.isEventDispatchThread(), "Finalización en EDT");
@@ -77,7 +92,16 @@ public class VerificarLiga {
 
         var guardado = new CompletableFuture<Torneo.Estado>();
         SwingUtilities.invokeAndWait(() -> {
+            verificar(controller.campeon().isEmpty(), "Sin campeón con cruces pendientes");
             controller.agregarResultados(simuladas);
+            verificar(controller.estado().terminado(), "Torneo terminado");
+            verificar(controller.campeon().get().equals(controller.tabla().get(0)), "Campeón = primero de la tabla");
+            var resumen = controller.resumen();
+            verificar(resumen.jugadas() == 3 && resumen.totales() == 3, "Resumen: avance");
+            verificar(resumen.mejorAtaque().isPresent() && resumen.mayorDiferencia().isPresent(), "Resumen: destacados");
+            int marcadores = controller.estado().partidas().stream()
+                    .mapToInt(p -> p.marcadorLocal() + p.marcadorVisitante()).sum();
+            verificar(Math.abs(resumen.promedio() - marcadores / 3.0) < 1e-9, "Resumen: promedio");
             var completo = controller.estado();
             controller.deshacer();
             verificar(controller.estado().partidas().size() == 1, "Deshacer lote");

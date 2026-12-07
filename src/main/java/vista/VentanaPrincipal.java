@@ -10,8 +10,15 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.LineEvent;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JButton;
@@ -26,22 +33,31 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JTabbedPane;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
+import modelo.Equipo;
 import modelo.EstrategiaSimulacion;
 import modelo.SimulacionAleatoria;
 import modelo.SimulacionPorNivel;
+import modelo.SimulacionPorRacha;
+import modelo.Torneo;
+import modelo.TorneoListener;
 
 public class VentanaPrincipal extends JFrame {
     private final TorneoController controlador;
     private final PanelPosiciones posiciones;
     private final PanelPartidos partidos;
+    private final PanelEstadisticas estadisticas;
+    private final TorneoListener avisoCampeon = this::revisarCampeon; // observador escrito como método
+    private Equipo campeonAnunciado;
     private final JLabel estado = new JLabel("Agrega equipos para comenzar.");
     private final JProgressBar progreso = new JProgressBar();
     private final JComboBox<EstrategiaSimulacion> estrategias = new JComboBox<>(
-            new EstrategiaSimulacion[] {new SimulacionAleatoria(), new SimulacionPorNivel()});
+            new EstrategiaSimulacion[] {new SimulacionAleatoria(), new SimulacionPorNivel(), new SimulacionPorRacha()});
 
     private final Action agregar;
+    private final Action eliminar;
     private final Action registrar;
     private final Action simular;
     private final Action guardar;
@@ -53,25 +69,31 @@ public class VentanaPrincipal extends JFrame {
     public VentanaPrincipal(TorneoController controlador) {
         super("E-Sports League Manager");
         this.controlador = controlador;
-        posiciones = new PanelPosiciones(controlador);
-        partidos = new PanelPartidos(controlador, this::actualizarAcciones);
-
         agregar = accion("Agregar equipo", KeyEvent.VK_N, () -> Dialogos.equipo(this, controlador));
+        eliminar = accion("Eliminar equipo", KeyEvent.VK_DELETE, this::eliminarEquipo);
         registrar = accion("Registrar resultado", KeyEvent.VK_R, () -> Dialogos.partida(this, controlador, null));
         simular = accion("Simular pendientes", KeyEvent.VK_M, this::simular);
         guardar = accion("Guardar torneo", KeyEvent.VK_S, this::guardar);
         cargar = accion("Cargar torneo", KeyEvent.VK_O, this::cargar);
         deshacer = accion("Deshacer", KeyEvent.VK_Z, controlador::deshacer);
         rehacer = accion("Rehacer", KeyEvent.VK_Y, controlador::rehacer);
+        posiciones = new PanelPosiciones(controlador, eliminar, this::actualizarAcciones);
+        partidos = new PanelPartidos(controlador, this::actualizarAcciones);
+        estadisticas = new PanelEstadisticas(controlador);
+        campeonAnunciado = controlador.campeon().map(Torneo.Posicion::equipo).orElse(null);
 
         configurarInterfaz();
         controlador.observar(posiciones);
         controlador.observar(partidos);
+        controlador.observar(estadisticas);
+        controlador.observar(avisoCampeon);
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent e) {
                 controlador.dejarDeObservar(posiciones);
                 controlador.dejarDeObservar(partidos);
+                controlador.dejarDeObservar(estadisticas);
+                controlador.dejarDeObservar(avisoCampeon);
             }
         });
         actualizarAcciones();
@@ -85,7 +107,7 @@ public class VentanaPrincipal extends JFrame {
         var menu = new JMenuBar();
         menu.add(menu("Archivo", guardar, cargar));
         menu.add(menu("Edición", deshacer, rehacer));
-        menu.add(menu("Liga", agregar, registrar, simular));
+        menu.add(menu("Liga", agregar, eliminar, registrar, simular));
         setJMenuBar(menu);
 
         var contenido = new JPanel(new BorderLayout(0, 14));
@@ -116,6 +138,7 @@ public class VentanaPrincipal extends JFrame {
         var pestanas = new JTabbedPane();
         pestanas.addTab("Posiciones", posiciones);
         pestanas.addTab("Partidas", partidos);
+        pestanas.addTab("Estadísticas", estadisticas);
         contenido.add(pestanas, BorderLayout.CENTER);
 
         var pie = new JPanel(new BorderLayout(10, 0));
@@ -149,8 +172,9 @@ public class VentanaPrincipal extends JFrame {
 
     private void actualizarAcciones() {
         int equipos = controlador.estado().equipos().size();
-        long total = (long) equipos * (equipos - 1) / 2;
+        long total = controlador.estado().crucesTotales();
         agregar.setEnabled(!ocupado);
+        eliminar.setEnabled(!ocupado && posiciones.equipoSeleccionado() != null);
         registrar.setEnabled(!ocupado && equipos >= 2 && controlador.estado().partidas().size() < total);
         simular.setEnabled(registrar.isEnabled());
         guardar.setEnabled(!ocupado);
@@ -165,7 +189,8 @@ public class VentanaPrincipal extends JFrame {
         partidos.setOcupado(ocupado);
         if (!ocupado) {
             estado.setText(equipos < 2 ? "Registra al menos dos equipos para jugar."
-                    : "%d cruces pendientes".formatted(total - controlador.estado().partidas().size()));
+                    : controlador.campeon().map(p -> "Torneo terminado. Campeón: " + p.equipo())
+                            .orElse("%d cruces pendientes".formatted(total - controlador.estado().partidas().size())));
         }
     }
 
@@ -201,6 +226,53 @@ public class VentanaPrincipal extends JFrame {
             Throwable causa = error instanceof ExecutionException ? error.getCause() : error;
             JOptionPane.showMessageDialog(this, causa.getMessage(), "No se completó la operación",
                     JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void eliminarEquipo() {
+        Equipo equipo = posiciones.equipoSeleccionado();
+        if (equipo == null) {
+            return;
+        }
+        long partidas = controlador.partidasDe(equipo);
+        String detalle = partidas == 0 ? "" : "\nTambién se quitarán sus " + partidas
+                + (partidas == 1 ? " partida." : " partidas.");
+        if (JOptionPane.showConfirmDialog(this, "¿Eliminar a " + equipo + "?" + detalle
+                + "\nPuedes recuperarlo con Deshacer (Ctrl+Z).", "Eliminar equipo",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION) {
+            controlador.eliminarEquipo(equipo);
+        }
+    }
+
+    /** Cuando se juega el último cruce, felicita al campeón una sola vez. */
+    private void revisarCampeon() {
+        var campeon = controlador.campeon();
+        Equipo equipo = campeon.map(Torneo.Posicion::equipo).orElse(null);
+        if (equipo != null && !equipo.equals(campeonAnunciado)) {
+            Torneo.Posicion p = campeon.get();
+            aplausos();
+            // se muestra después de que todas las vistas terminen de actualizarse
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this,
+                    "¡" + equipo + " es el campeón del torneo!\n"
+                            + p.puntos() + " puntos · " + p.ganadas() + " victorias · diferencia " + p.diferencia(),
+                    "Fin del torneo", JOptionPane.INFORMATION_MESSAGE));
+        }
+        campeonAnunciado = equipo;
+    }
+
+    /** Suena sonidos/aplausos.wav. Si el archivo no está o no hay parlantes, sigue sin sonido. */
+    private static void aplausos() {
+        try (var audio = AudioSystem.getAudioInputStream(new File("sonidos", "aplausos.wav"))) {
+            Clip clip = AudioSystem.getClip();
+            clip.open(audio);
+            clip.addLineListener(e -> {
+                if (e.getType() == LineEvent.Type.STOP) {
+                    clip.close();
+                }
+            });
+            clip.start(); // suena en su propio hilo, no bloquea la ventana
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException e) {
+            // sin sonido no pasa nada
         }
     }
 
