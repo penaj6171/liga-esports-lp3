@@ -2,7 +2,10 @@ package controlador;
 
 import modelo.Torneo;
 
-/** Conserva ambos estados para que rehacer restaure los mismos marcadores. */
+/**
+ * Se usa al cargar desde la base de datos: ahí cambia todo el torneo,
+ * así que sí conviene guardar el estado anterior completo.
+ */
 public record CambiarTorneoCmd(Torneo torneo, Torneo.Estado anterior, Torneo.Estado siguiente)
         implements Comando {
     @Override
@@ -13,5 +16,10 @@ public record CambiarTorneoCmd(Torneo torneo, Torneo.Estado anterior, Torneo.Est
     @Override
     public void deshacer() {
         torneo.restaurar(anterior);
+    }
+
+    @Override
+    public String descripcion() {
+        return "cargar torneo";
     }
 }

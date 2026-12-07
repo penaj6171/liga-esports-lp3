@@ -21,6 +21,14 @@ public class HistorialComandos {
         return !pilaRehacer.isEmpty();
     }
 
+    public String proximoDeshacer() {
+        return puedeDeshacer() ? pilaDeshacer.peek().descripcion() : "";
+    }
+
+    public String proximoRehacer() {
+        return puedeRehacer() ? pilaRehacer.peek().descripcion() : "";
+    }
+
     public void deshacer() {
         if (puedeDeshacer()) {
             pilaDeshacer.peek().deshacer();

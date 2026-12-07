@@ -69,6 +69,45 @@ public class Torneo {
         List.copyOf(listeners).forEach(TorneoListener::torneoActualizado);
     }
 
+    // Operaciones pequeñas que usan los comandos: cada una arma un Estado nuevo
+    // (que se valida solo) y avisa a los observadores.
+
+    public void agregarEquipo(Equipo equipo) {
+        var equipos = new ArrayList<>(estado.equipos());
+        equipos.add(equipo);
+        restaurar(new Estado(equipos, estado.partidas()));
+    }
+
+    public void quitarEquipo(Equipo equipo) {
+        var equipos = new ArrayList<>(estado.equipos());
+        if (!equipos.remove(equipo)) {
+            throw new TorneoException(equipo.nombre() + " ya no está en el torneo.");
+        }
+        restaurar(new Estado(equipos, estado.partidas()));
+    }
+
+    public void agregarPartidas(List<Partida> nuevas) {
+        var partidas = new ArrayList<>(estado.partidas());
+        partidas.addAll(nuevas);
+        restaurar(new Estado(estado.equipos(), partidas));
+    }
+
+    public void quitarPartidas(List<Partida> quitadas) {
+        var partidas = new ArrayList<>(estado.partidas());
+        partidas.removeAll(quitadas);
+        restaurar(new Estado(estado.equipos(), partidas));
+    }
+
+    public void reemplazarPartida(Partida anterior, Partida nueva) {
+        var partidas = new ArrayList<>(estado.partidas());
+        int indice = partidas.indexOf(anterior);
+        if (indice < 0) {
+            throw new TorneoException("La partida ya no está en el torneo.");
+        }
+        partidas.set(indice, nueva);
+        restaurar(new Estado(estado.equipos(), partidas));
+    }
+
     public void addListener(TorneoListener listener) {
         listeners.add(listener);
     }

@@ -1,7 +1,5 @@
 package controlador;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -41,9 +39,7 @@ public class TorneoController {
     }
 
     public void agregarEquipo(String nombre, String nivel) {
-        var equipos = new ArrayList<>(estado().equipos());
-        equipos.add(new Equipo(nombre, entero(nivel, "El nivel")));
-        cambiar(new Torneo.Estado(equipos, estado().partidas()));
+        historial.ejecutar(new AgregarEquipoCmd(torneo, new Equipo(nombre, entero(nivel, "El nivel"))));
     }
 
     public void registrar(Equipo local, Equipo visitante, String marcadorLocal,
@@ -53,24 +49,14 @@ public class TorneoController {
         }
         var partida = new Partida(local, visitante, entero(marcadorLocal, "El marcador local"),
                 entero(marcadorVisitante, "El marcador visitante"));
-        if (anterior == null) {
-            agregarResultados(List.of(partida));
-        } else {
-            var partidas = new ArrayList<>(estado().partidas());
-            int indice = partidas.indexOf(anterior);
-            if (indice < 0) {
-                throw new TorneoException("La partida ya no está en el torneo.");
-            }
-            partidas.set(indice, partida);
-            cambiar(new Torneo.Estado(estado().equipos(), partidas));
-        }
+        historial.ejecutar(anterior == null
+                ? new AgregarPartidasCmd(torneo, List.of(partida))
+                : new CorregirResultadoCmd(torneo, anterior, partida));
     }
 
-    public void agregarResultados(Collection<Partida> nuevas) {
+    public void agregarResultados(List<Partida> nuevas) {
         if (!nuevas.isEmpty()) {
-            var partidas = new ArrayList<>(estado().partidas());
-            partidas.addAll(nuevas);
-            cambiar(new Torneo.Estado(estado().equipos(), partidas));
+            historial.ejecutar(new AgregarPartidasCmd(torneo, nuevas));
         }
     }
 
@@ -105,6 +91,7 @@ public class TorneoController {
         }.execute();
     }
 
+    /** Reemplaza el torneo completo (al cargar desde la base de datos). */
     public void cambiar(Torneo.Estado siguiente) {
         if (!estado().equals(siguiente)) {
             historial.ejecutar(new CambiarTorneoCmd(torneo, estado(), siguiente));
@@ -125,6 +112,14 @@ public class TorneoController {
 
     public boolean puedeRehacer() {
         return historial.puedeRehacer();
+    }
+
+    public String proximoDeshacer() {
+        return historial.proximoDeshacer();
+    }
+
+    public String proximoRehacer() {
+        return historial.proximoRehacer();
     }
 
     private static int entero(String valor, String campo) {
