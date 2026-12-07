@@ -1,12 +1,16 @@
 package controlador;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.SwingWorker;
 import modelo.Equipo;
 import modelo.EstrategiaSimulacion;
 import modelo.Partida;
+import modelo.SimulacionAleatoria;
+import modelo.SimulacionPorNivel;
+import modelo.SimulacionPorRacha;
 import modelo.Torneo;
 import modelo.TorneoException;
 import modelo.TorneoListener;
@@ -16,6 +20,8 @@ public class TorneoController {
     private final Torneo torneo;
     private final TorneoDAO dao;
     private final HistorialComandos historial = new HistorialComandos();
+    private final List<EstrategiaSimulacion> estrategias =
+            List.of(new SimulacionAleatoria(), new SimulacionPorNivel(), new SimulacionPorRacha());
 
     public TorneoController(Torneo torneo, TorneoDAO dao) {
         this.torneo = torneo;
@@ -30,6 +36,19 @@ public class TorneoController {
         return torneo.getTabla();
     }
 
+    /** Las estrategias que la vista ofrece en el combo (la vista no crea clases del modelo). */
+    public List<EstrategiaSimulacion> estrategias() {
+        return estrategias;
+    }
+
+    public Torneo.Resumen resumen() {
+        return torneo.getResumen();
+    }
+
+    public Optional<Torneo.Posicion> campeon() {
+        return torneo.getCampeon();
+    }
+
     public void observar(TorneoListener listener) {
         torneo.addListener(listener);
     }
@@ -40,6 +59,17 @@ public class TorneoController {
 
     public void agregarEquipo(String nombre, String nivel) {
         historial.ejecutar(new AgregarEquipoCmd(torneo, new Equipo(nombre, entero(nivel, "El nivel"))));
+    }
+
+    public void eliminarEquipo(Equipo equipo) {
+        if (equipo == null) {
+            throw new TorneoException("Selecciona un equipo en la tabla.");
+        }
+        historial.ejecutar(new EliminarEquipoCmd(torneo, equipo));
+    }
+
+    public long partidasDe(Equipo equipo) {
+        return estado().partidas().stream().filter(p -> p.juega(equipo)).count();
     }
 
     public void registrar(Equipo local, Equipo visitante, String marcadorLocal,

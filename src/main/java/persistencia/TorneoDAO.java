@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import modelo.Equipo;
 import modelo.Partida;
 import modelo.Torneo;
+import modelo.TorneoException;
 
 public class TorneoDAO {
     private final Path archivo;
@@ -21,7 +22,26 @@ public class TorneoDAO {
         return "jdbc:sqlite:" + archivo;
     }
 
-    public void guardar(Torneo.Estado torneo) throws SQLException {
+    public void guardar(Torneo.Estado torneo) throws PersistenciaException {
+        try {
+            escribir(torneo);
+        } catch (SQLException e) {
+            throw new PersistenciaException("No se pudo guardar el torneo: " + e.getMessage(), e);
+        }
+    }
+
+    public Torneo.Estado cargar() throws PersistenciaException {
+        if (!Files.isRegularFile(archivo)) {
+            throw new PersistenciaException("Todavía no hay un torneo guardado en " + archivo + ".");
+        }
+        try {
+            return leer();
+        } catch (SQLException | TorneoException e) {
+            throw new PersistenciaException("No se pudo leer el torneo guardado: " + e.getMessage(), e);
+        }
+    }
+
+    private void escribir(Torneo.Estado torneo) throws SQLException {
         try (var conexion = DriverManager.getConnection(url());
              var sql = conexion.createStatement()) {
             sql.execute("PRAGMA foreign_keys = ON");
@@ -77,10 +97,7 @@ public class TorneoDAO {
         }
     }
 
-    public Torneo.Estado cargar() throws SQLException {
-        if (!Files.isRegularFile(archivo)) {
-            throw new SQLException("Todavía no hay un torneo guardado en " + archivo + ".");
-        }
+    private Torneo.Estado leer() throws SQLException {
         var equipos = new LinkedHashMap<Integer, Equipo>();
         var partidas = new ArrayList<Partida>();
         try (var conexion = DriverManager.getConnection(url());

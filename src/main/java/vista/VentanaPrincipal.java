@@ -38,9 +38,6 @@ import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
 import modelo.Equipo;
 import modelo.EstrategiaSimulacion;
-import modelo.SimulacionAleatoria;
-import modelo.SimulacionPorNivel;
-import modelo.SimulacionPorRacha;
 import modelo.Torneo;
 import modelo.TorneoListener;
 
@@ -53,8 +50,7 @@ public class VentanaPrincipal extends JFrame {
     private Equipo campeonAnunciado;
     private final JLabel estado = new JLabel("Agrega equipos para comenzar.");
     private final JProgressBar progreso = new JProgressBar();
-    private final JComboBox<EstrategiaSimulacion> estrategias = new JComboBox<>(
-            new EstrategiaSimulacion[] {new SimulacionAleatoria(), new SimulacionPorNivel(), new SimulacionPorRacha()});
+    private final JComboBox<EstrategiaSimulacion> estrategias;
 
     private final Action agregar;
     private final Action eliminar;
@@ -69,6 +65,7 @@ public class VentanaPrincipal extends JFrame {
     public VentanaPrincipal(TorneoController controlador) {
         super("E-Sports League Manager");
         this.controlador = controlador;
+        estrategias = new JComboBox<>(controlador.estrategias().toArray(EstrategiaSimulacion[]::new));
         agregar = accion("Agregar equipo", KeyEvent.VK_N, () -> Dialogos.equipo(this, controlador));
         eliminar = accion("Eliminar equipo", KeyEvent.VK_DELETE, this::eliminarEquipo);
         registrar = accion("Registrar resultado", KeyEvent.VK_R, () -> Dialogos.partida(this, controlador, null));

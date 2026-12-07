@@ -139,6 +139,11 @@ public class VerificarLiga {
             verificar(posiciones.getRowCount() == 3, "Tabla de posiciones");
             ventana.dispose();
         });
+        try {
+            new TorneoDAO(directorio.resolve("no-existe.db")).cargar();
+            throw new AssertionError("Cargar sin archivo debería fallar");
+        } catch (PersistenciaException esperado) {}
+        verificar(controller.estrategias().size() == 3, "Tres estrategias desde el controlador");
         Files.delete(directorio.resolve("torneo.db"));
         Files.delete(directorio);
         System.out.println("OK: validación, Observer, posiciones, corrección, undo/redo, estrategias, SwingWorker y SQLite.");
