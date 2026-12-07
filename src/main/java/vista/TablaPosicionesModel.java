@@ -28,6 +28,12 @@ public class TablaPosicionesModel extends AbstractTableModel {
         return COLUMNAS[columna];
     }
 
+    /** Indica el tipo de cada columna para que el ordenamiento compare números y no textos. */
+    @Override
+    public Class<?> getColumnClass(int columna) {
+        return columna == 1 ? String.class : Integer.class;
+    }
+
     @Override
     public Object getValueAt(int fila, int columna) {
         Posicion p = filas.get(fila);
